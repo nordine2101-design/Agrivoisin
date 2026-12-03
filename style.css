@@ -1394,3 +1394,9 @@ h1, h2, h3, h4 {
   .page-header.my-page .my-video video { width: 100%; height: auto; display: block; border-radius: 16px; }
   .page-header.my-page .my-video:empty { aspect-ratio: 1 / 1; }
 }
+
+/* Téléphone couché dont le cadre blanc est étroit (iPhone SE, vieux Android, page Connexion) : le titre en pastille reste dans le cadre blanc au lieu d'être coupé. Les grands téléphones et les autres écrans ne changent pas. */
+@media (min-aspect-ratio: 1/1) and (max-width: 1000px) and (max-height: 520px) {
+  .page-header.my-page .my-topbar { container-type: inline-size; }
+  .page-header.my-page .my-panel h1 { font-size: clamp(1rem, calc((100cqw + 16px) / 10.8), 1.6rem); white-space: normal; width: max-content; max-width: calc(100% + 64px); padding-left: min(26px, max(14px, calc((100cqw - 90px) / 5))); padding-right: min(26px, max(14px, calc((100cqw - 90px) / 5))); }
+}

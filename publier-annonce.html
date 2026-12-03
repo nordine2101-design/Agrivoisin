@@ -1391,6 +1391,177 @@
     });
   }
 
+  // ---------- Fenêtre « Il manque… » : liste d'un coup tout ce qui empêche de publier ----------
+  // On désactive les petites bulles du navigateur (une seule à la fois) : c'est cette fenêtre qui les remplace.
+  listingForm.noValidate = true;
+
+  (function () {
+    var st = document.createElement('style');
+    st.textContent =
+      '.agp-ov{position:fixed;inset:0;z-index:100001;background:rgba(30,25,20,.55);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;}' +
+      '.agp-dlg{background:#fff;border-radius:22px;box-shadow:0 12px 40px rgba(0,0,0,.35);padding:24px 22px 22px;width:100%;max-width:380px;box-sizing:border-box;text-align:center;max-height:90vh;overflow-y:auto;}' +
+      '.agp-ic{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font:700 2rem/1 sans-serif;background:#FDE9E7;color:#C8352F;}' +
+      '.agp-ttl{margin:0 0 10px;font-size:1.15rem;line-height:1.3;color:#3a2f22;text-align:center;}' +
+      '.agp-msg{margin:0 0 10px;font-size:.95rem;line-height:1.5;color:#3a2f22;text-align:center;}' +
+      '.agp-list{list-style:none;margin:0 0 18px;padding:0;text-align:left;}' +
+      '.agp-list li{background:#FDF3F2;border-left:4px solid #C8352F;border-radius:8px;padding:8px 12px;margin:0 0 6px;font-size:.95rem;line-height:1.4;color:#3a2f22;}' +
+      '.agp-btn{display:block;width:100%;box-sizing:border-box;border-radius:999px;padding:13px 16px;font:600 .95rem sans-serif;cursor:pointer;border:1.5px solid #4C7A50;background:#4C7A50;color:#fff;}' +
+      '.agp-btn:focus-visible{outline:3px solid #9FC49A;outline-offset:2px;}';
+    document.head.appendChild(st);
+  })();
+
+  // Affiche la liste, puis amène le vendeur sur le premier champ à remplir
+  function showProblems(items) {
+    return new Promise(function (resolve) {
+      const allMissing = items.every(function (i) { return i.kind === 'manque'; });
+      const n = items.length;
+      const action = isEdit ? 'enregistrer vos modifications' : 'publier votre annonce';
+      const previousOverflow = document.body.style.overflow;
+
+      const ov = document.createElement('div');
+      ov.className = 'agp-ov';
+      const dlg = document.createElement('div');
+      dlg.className = 'agp-dlg';
+      dlg.setAttribute('role', 'alertdialog');
+      dlg.setAttribute('aria-modal', 'true');
+      dlg.setAttribute('aria-labelledby', 'agpTitle');
+
+      const ic = document.createElement('div');
+      ic.className = 'agp-ic';
+      ic.textContent = '!';
+      ic.setAttribute('aria-hidden', 'true');
+
+      const ttl = document.createElement('h3');
+      ttl.className = 'agp-ttl';
+      ttl.id = 'agpTitle';
+      ttl.textContent = allMissing ? ('Il manque ' + n + ' information' + (n > 1 ? 's' : '')) : 'À compléter ou à corriger';
+
+      const msg = document.createElement('p');
+      msg.className = 'agp-msg';
+      msg.textContent = 'Pour ' + action + (allMissing ? ', complétez :' : ', complétez ou corrigez :');
+
+      const ul = document.createElement('ul');
+      ul.className = 'agp-list';
+      items.forEach(function (i) {
+        const li = document.createElement('li');
+        li.textContent = i.text;
+        ul.appendChild(li);
+      });
+
+      const ok = document.createElement('button');
+      ok.type = 'button';
+      ok.className = 'agp-btn';
+      ok.textContent = 'Compris';
+
+      dlg.appendChild(ic);
+      dlg.appendChild(ttl);
+      dlg.appendChild(msg);
+      dlg.appendChild(ul);
+      dlg.appendChild(ok);
+      ov.appendChild(dlg);
+
+      let done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        document.removeEventListener('keydown', onKey, true);
+        document.body.style.overflow = previousOverflow;
+        if (ov.parentNode) ov.parentNode.removeChild(ov);
+        const target = items[0] && items[0].el;
+        if (target) {
+          try { target.scrollIntoView({ block: 'center' }); } catch (err) {}
+          try { if (target.focus) target.focus({ preventScroll: true }); } catch (err) {}
+        }
+        resolve();
+      }
+      function onKey(ev) {
+        if (ev.key === 'Escape' || ev.key === 'Enter') {
+          ev.preventDefault();
+          finish();
+        } else if (ev.key === 'Tab') {
+          ev.preventDefault();
+          ok.focus();
+        }
+      }
+      ok.addEventListener('click', finish);
+      ov.addEventListener('mousedown', function (ev) { if (ev.target === ov) finish(); });
+      document.addEventListener('keydown', onKey, true);
+
+      document.body.style.overflow = 'hidden';
+      document.body.appendChild(ov);
+      ok.focus();
+    });
+  }
+
+  // Rassemble, dans l'ordre de la page, tout ce qui manque ou qui est faux. Ne modifie rien.
+  function collectProblems(soonNow) {
+    const list = [];
+    function add(kind, text, el) { list.push({ kind: kind, text: text, el: el }); }
+    function noDot(t) { return String(t).replace(/\.$/, ''); }
+
+    const titleEl = document.getElementById('title');
+    if (!titleEl.value.trim()) add('manque', "Le titre de l'annonce", titleEl);
+
+    if (!categorySelect.value) add('manque', 'La catégorie', categorySelect);
+    if (subcategorySelect.required && !subcategorySelect.value) add('manque', 'La sous-catégorie', subcategorySelect);
+
+    // « Bientôt mûr » : la date de mise en vente prévue, dans les 3 jours au maximum
+    if (soonNow) {
+      const today = parisTodayIso();
+      const latest = addDaysIso(today, MAX_DAYS_AHEAD);
+      const wanted = plannedInput.value;
+      if (!wanted) add('manque', 'La date de mise en vente prévue', plannedInput);
+      else if (wanted < today || wanted > latest) add('erreur', 'La date de mise en vente prévue doit être comprise entre le ' + frenchDate(today) + ' et le ' + frenchDate(latest) + ' (3 jours au maximum)', plannedInput);
+    }
+
+    // Date et heure de récolte (fruits et légumes)
+    if (harvestDayInput.required) {
+      if (!harvestDayInput.value) add('manque', 'La date de récolte', harvestDayInput);
+      if (harvestHourSelect.value === '' || harvestMinSelect.value === '') add('manque', "L'heure de récolte (les heures et les minutes)", harvestHourSelect.value === '' ? harvestHourSelect : harvestMinSelect);
+    }
+    if (harvestDateInput.value && new Date(harvestDateInput.value).getTime() > Date.now() + 5 * 60 * 1000) {
+      add('erreur', "La date et l'heure de récolte ne peuvent pas être dans le futur", harvestHourSelect);
+    }
+
+    const proAttestEl = document.getElementById('proAttest');
+    if (proAttestEl.required && !proAttestEl.checked) add('manque', 'La case de confirmation de votre activité (déclaration aux autorités)', proAttestEl);
+
+    if (descriptionInput.value.length > DESCRIPTION_MAX) add('erreur', 'La description est trop longue (' + DESCRIPTION_MAX + ' caractères au maximum)', descriptionInput);
+
+    if (priceInput.value === '') {
+      if (priceInput.validity.badInput) add('erreur', 'Le prix : écrivez un montant valide (par exemple 3,50)', priceInput);
+      else add('manque', 'Le prix', priceInput);
+    } else if (!priceInput.validity.valid) {
+      add('erreur', 'Le prix : écrivez un montant valide, avec 2 chiffres après la virgule au maximum (par exemple 3,50)', priceInput);
+    }
+
+    // L'unité de vente (pots, bouteilles)
+    if (unitPickerOn) {
+      const chosen = readUnitPicker();
+      if (chosen.error) add('erreur', noDot(chosen.error), unitSizeInput);
+    }
+
+    const quantityEl = document.getElementById('quantity');
+    if (quantityEl.value === '' && !quantityEl.validity.badInput) {
+      add('manque', 'La quantité disponible', quantityEl);
+    } else {
+      const q = Number(quantityEl.value);
+      if (!Number.isInteger(q) || q < 1 || q > 9999) add('erreur', 'La quantité disponible : un nombre entier entre 1 et 9999', quantityEl);
+    }
+
+    // Remise de la commande : horaires de retrait, frais d'expédition
+    const mode = deliveryAvailable() ? deliveryMode : 'retrait';
+    if (mode !== 'expedition') {
+      const pickup = collectPickupRows();
+      if (pickup.error) add(/^Indiquez au moins un jour/.test(pickup.error) ? 'manque' : 'erreur', noDot(pickup.error), document.getElementById('pickupSection'));
+    }
+    if (mode !== 'retrait') {
+      const shipping = collectShippingTiers();
+      if (shipping.error) add('erreur', noDot(shipping.error), document.getElementById('shipBox'));
+    }
+    return list;
+  }
+
   listingForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     const btn = document.getElementById('listingSubmitBtn');
@@ -1400,6 +1571,14 @@
     // Les horaires de retrait sont vérifiés en premier : avant l'envoi de la photo, avant la publication
     errorEl.style.display = 'none';
     successEl.style.display = 'none';
+
+    // Tout ce qui manque ou qui est faux : une seule fenêtre qui liste tout
+    const soonCheck = (!isEdit && isFreshCategory() && listingStatus === 'bientot_mur') || editSoon;
+    const problems = collectProblems(soonCheck);
+    if (problems.length > 0) {
+      await showProblems(problems);
+      return;
+    }
 
     // La quantité disponible : un nombre entier de 1 à 9999
     const quantityValue = Number(document.getElementById('quantity').value);
@@ -1720,4 +1899,3 @@
 </style>
 </body>
 </html>
-

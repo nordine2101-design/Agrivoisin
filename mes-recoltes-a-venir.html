@@ -49,7 +49,7 @@
 <div id="deleteOverlay" class="sale-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
   <div class="sale-modal">
     <h3 id="deleteTitle"></h3>
-    <p id="deleteText1">Elle disparaît définitivement. Personne ne l'a encore vue.</p>
+    <p id="deleteText1">Elle disparaît définitivement. Personne ne l'a réservée.</p>
     <p id="deleteError" class="sale-error" style="display:none;" role="alert"></p>
     <div class="sale-modal-actions">
       <button type="button" class="sale-btn sale-btn-no" id="deleteNo">Non, la garder</button>
@@ -273,30 +273,11 @@
     }
   });
 
-  // ---------- Délai de 3 h : l'annonce n'est pas encore visible des acheteurs ----------
-  const DELAY_MS = 3 * 60 * 60 * 1000;
-
-  // Il reste combien de temps avant que les acheteurs voient l'annonce (0 = elle est déjà visible)
-  function delayLeftMs(item) {
-    if (!item.created_at) return 0;
-    const left = new Date(item.created_at).getTime() + DELAY_MS - Date.now();
-    return left > 0 ? left : 0;
-  }
-
-  // « 2 h 15 », « 2 h », « 45 min »
-  function formatLeft(ms) {
-    const total = Math.max(1, Math.ceil(ms / 60000));
-    const h = Math.floor(total / 60);
-    const m = total % 60;
-    if (h === 0) return total + ' min';
-    return m === 0 ? h + ' h' : h + ' h ' + String(m).padStart(2, '0');
-  }
-
   function frenchPlanned(item) {
     return String(item.planned_date || '').slice(0, 10).split('-').reverse().join('/');
   }
 
-  // ---------- Supprimer une récolte (pendant le délai de 3 h) ----------
+  // ---------- Supprimer une récolte (tant que personne n'a réservé) ----------
   const deleteOverlay = document.getElementById('deleteOverlay');
   const deleteTitle = document.getElementById('deleteTitle');
   const deleteError = document.getElementById('deleteError');
@@ -358,7 +339,7 @@
     }
   });
 
-  // ---------- Annuler une récolte (après les 3 premières heures) ----------
+  // ---------- Annuler une récolte (quand des acheteurs ont réservé) ----------
   const cancelOverlay = document.getElementById('cancelOverlay');
   const cancelTitle = document.getElementById('cancelTitle');
   const cancelText1 = document.getElementById('cancelText1');
@@ -464,16 +445,18 @@
     const priceText = Number(item.price).toFixed(2).replace('.', ',') + ' €/' + escapeHtml(item.unit || 'kg');
     const isPro = pageSellerType === 'professionnel';
 
-    // Trois états : pendant les 3 premières heures, puis avant la date prévue, puis à partir de la date prévue
-    const left = delayLeftMs(item);
+    // Tant que personne n'a réservé : Modifier et Supprimer, sans aucune conséquence.
+    // Dès la première réservation : seulement « Annuler cette récolte » (et la mise en vente quand la date est arrivée).
+    const people = Number(item.reservations_count) || 0;
     const plannedIso = String(item.planned_date || '').slice(0, 10);
     const dateArrived = !plannedIso || plannedIso <= parisTodayIso();
     let stateHtml;
-    if (left > 0) {
+    if (people === 0) {
       stateHtml = `
-        <div class="delay-note">⏳ Visible par les acheteurs dans <b>${escapeHtml(formatLeft(left))}</b>. D'ici là, vous pouvez tout changer ou supprimer.</div>
         <div class="coming-actions">
-          <button type="button" class="coming-btn coming-edit">Modifier</button>
+          ${dateArrived
+            ? '<button type="button" class="coming-btn coming-open">Mettre en vente maintenant</button>'
+            : '<button type="button" class="coming-btn coming-edit">Modifier</button>'}
           <button type="button" class="coming-btn coming-del">Supprimer</button>
         </div>`;
     } else if (!dateArrived) {
@@ -592,7 +575,6 @@
   .coming-reserved { margin:4px 0; font-weight:700; color:#2d6b38; }
   .coming-open { background:#2d6b38; }
   .coming-edit { background:#fff; color:#2d6b38; box-shadow:inset 0 0 0 2px #3E9B4D; }
-  .delay-note { margin:12px 0 0; padding:9px 12px; border-radius:10px; background:#FFF4C2; border:1.5px solid #E0B400; color:#6b5400; font-size:0.85rem; line-height:1.35; }
   .coming-del { background:#fff; color:#C8352F; box-shadow:inset 0 0 0 2px #C8352F; }
   .coming-btn:disabled { opacity:.55; }
   .coming-cancel { display:block; margin:12px auto 0; background:none; border:0; padding:0; color:#C8352F; font-family:inherit; font-size:0.85rem; font-weight:700; text-decoration:underline; cursor:pointer; }
@@ -643,7 +625,6 @@
 </style>
 </body>
 </html>
-
 
 
 

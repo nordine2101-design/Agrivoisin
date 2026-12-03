@@ -369,7 +369,7 @@
 
   const MAX_DAYS_AHEAD = 3;
   let listingStatus = 'disponible';
-  // Vrai quand on modifie une récolte « Bientôt mûr » (pendant les 3 premières heures)
+  // Vrai quand on modifie une récolte « Bientôt mûr » (que personne n'a encore réservée)
   let editSoon = false;
 
   // Date du jour à Paris (AAAA-MM-JJ), comme sur le serveur
@@ -1333,17 +1333,6 @@
       pageSubtitle.textContent = 'Changez ce que vous voulez, puis enregistrez.';
       if (editSoon) {
         document.querySelector('.btn-back').setAttribute('href', 'mes-recoltes-a-venir.html');
-        const leftMs = l.created_at ? new Date(l.created_at).getTime() + 3 * 60 * 60 * 1000 - Date.now() : 0;
-        const totalMin = Math.max(1, Math.ceil(leftMs / 60000));
-        const hh = Math.floor(totalMin / 60);
-        const mm = totalMin % 60;
-        const leftText = hh === 0 ? totalMin + ' min' : (mm === 0 ? hh + ' h' : hh + ' h ' + String(mm).padStart(2, '0'));
-        if (leftMs > 0) {
-          const note = document.createElement('div');
-          note.style.cssText = 'margin:0 0 14px;padding:9px 12px;border-radius:10px;background:#FFF4C2;border:1.5px solid #E0B400;color:#6b5400;font-size:0.85rem;line-height:1.35;text-align:left;';
-          note.innerHTML = '⏳ Visible par les acheteurs dans <b>' + leftText + '</b>. D\'ici là, vous pouvez tout changer.';
-          listingForm.parentNode.insertBefore(note, listingForm);
-        }
       }
       listingForm.style.display = 'flex';
     } catch (err) {
@@ -1731,5 +1720,4 @@
 </style>
 </body>
 </html>
-
 

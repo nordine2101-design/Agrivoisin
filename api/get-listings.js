@@ -710,13 +710,10 @@ function reservableQuantity(total, reserved) {
   return Math.max(0, Math.min(personMax, totalMax - reserved));
 }
 
-// Une récolte « Bientôt mûr » n'est visible des acheteurs que 3 heures après sa publication
-// (pendant ce délai, le vendeur peut encore tout changer ou supprimer sans que personne ne la voie)
-const COMING_SOON_DELAY_MS = 3 * 60 * 60 * 1000;
-
+// Une récolte « Bientôt mûr » est visible des acheteurs dès sa publication
+// (tant que personne ne l'a réservée, le vendeur peut encore la modifier ou la supprimer sans conséquence)
 function isComingSoonActive(item, today) {
   if (item.availability_status !== 'bientot_mur' || !item.planned_date) return false;
-  if (item.created_at && Date.now() < new Date(item.created_at).getTime() + COMING_SOON_DELAY_MS) return false;
   return String(item.planned_date).slice(0, 10) >= addDaysIso(today, -1);
 }
 

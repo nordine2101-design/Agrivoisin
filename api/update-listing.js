@@ -14,9 +14,9 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SEC
 //   POST /api/update-listing         -> enregistre les modifications
 //   POST /api/update-listing avec { action: 'delete', listingId } -> supprime l'annonce (ou, s'il y a une commande en cours, la RETIRE de la vente : elle est cachée aux acheteurs et gardée jusqu'à la fin de la commande)
 //   POST /api/update-listing avec { action: 'delete_check', listingId } -> ce qu'il reste à honorer avant de supprimer (ne change rien)
-//   (une récolte « Bientôt mûr » ne peut plus être supprimée ni modifiée après 3 h)
+//   (une récolte « Bientôt mûr » ne peut plus être supprimée ni modifiée dès qu'un acheteur l'a réservée)
 //   POST /api/update-listing avec { action: 'open_sale', listingId } -> ouvre la vente d'une récolte « Bientôt mûr »
-//   POST /api/update-listing avec { action: 'cancel_info' | 'cancel_harvest', listingId } -> annule une récolte « Bientôt mûr » (après 3 h)
+//   POST /api/update-listing avec { action: 'cancel_info' | 'cancel_harvest', listingId } -> annule une récolte « Bientôt mûr » (quand au moins un acheteur l'a réservée)
 // Seul le vendeur qui a publié l'annonce peut la lire ici et la modifier.
 
 const DAY_LABELS = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -366,15 +366,24 @@ export default async function handler(req, res) {
       });
     }
 
-    // ---------- Récolte « Bientôt mûr » : après les 3 premières heures, plus de suppression ni de modification ----------
-    // (des acheteurs ont pu la voir et réserver : le vendeur doit passer par « Annuler cette récolte »)
+    // ---------- Récolte « Bientôt mûr » : dès qu'un acheteur l'a réservée, plus de suppression ni de modification ----------
+    // (sans réservation, le vendeur peut tout changer ou supprimer sans conséquence ; avec une réservation, il doit passer par « Annuler cette récolte »)
     const postAction = (req.body || {}).action;
-    if (existing.availability_status === 'bientot_mur' && existing.created_at && postAction !== 'open_sale' && postAction !== 'cancel_info' && postAction !== 'cancel_harvest'
-        && Date.now() >= new Date(existing.created_at).getTime() + 3 * 60 * 60 * 1000) {
+    let activeReservations = 0;
+    if (existing.availability_status === 'bientot_mur') {
+      const { count, error: countError } = await supabase
+        .from('listing_reservations')
+        .select('id', { count: 'exact', head: true })
+        .eq('listing_id', existing.id)
+        .eq('status', 'active');
+      if (countError) throw countError;
+      activeReservations = count || 0;
+    }
+    if (existing.availability_status === 'bientot_mur' && activeReservations > 0 && postAction !== 'open_sale' && postAction !== 'cancel_info' && postAction !== 'cancel_harvest') {
       return res.status(400).json({
         error: (postAction === 'delete' || postAction === 'delete_check')
-          ? "Cette récolte est visible des acheteurs depuis plus de 3 h : vous ne pouvez plus la supprimer. Utilisez « Annuler cette récolte »."
-          : "Cette récolte est visible des acheteurs depuis plus de 3 h : vous ne pouvez plus la modifier. Utilisez « Annuler cette récolte » si vous ne pouvez pas la tenir.",
+          ? "Des acheteurs ont déjà réservé cette récolte : vous ne pouvez plus la supprimer. Utilisez « Annuler cette récolte »."
+          : "Des acheteurs ont déjà réservé cette récolte : vous ne pouvez plus la modifier. Utilisez « Annuler cette récolte » si vous ne pouvez pas la tenir.",
       });
     }
 
@@ -391,13 +400,13 @@ export default async function handler(req, res) {
       });
     }
 
-    // ---------- POST « cancel_harvest » : annuler une récolte « Bientôt mûr » (après les 3 premières heures) ----------
+    // ---------- POST « cancel_harvest » : annuler une récolte « Bientôt mûr » déjà réservée ----------
     if (postAction === 'cancel_harvest') {
       if (existing.availability_status !== 'bientot_mur') {
         return res.status(400).json({ error: "Cette récolte n'est plus à venir : elle est déjà en vente ou a été retirée." });
       }
-      if (existing.created_at && Date.now() < new Date(existing.created_at).getTime() + 3 * 60 * 60 * 1000) {
-        return res.status(400).json({ error: 'Pendant les 3 premières heures, utilisez « Supprimer » : l\'annonce n\'est pas encore visible des acheteurs.' });
+      if (activeReservations === 0) {
+        return res.status(400).json({ error: "Personne n'a encore réservé cette récolte : utilisez « Supprimer », sans aucune conséquence pour vous." });
       }
 
       // La condition sur le statut évite une double annulation si le vendeur clique deux fois
@@ -628,7 +637,7 @@ export default async function handler(req, res) {
       }
     }
 
-    // Récolte « Bientôt mûr » (pendant les 3 premières heures) : la date de mise en vente prévue se modifie ici,
+    // Récolte « Bientôt mûr » (pas encore réservée) : la date de mise en vente prévue se modifie ici,
     // et il n'y a pas de date de récolte puisque la récolte n'est pas encore faite
     const isComing = existing.availability_status === 'bientot_mur';
     let plannedIso = null;

@@ -1376,3 +1376,21 @@ h1, h2, h3, h4 {
 .main-nav a::after {
   display: none;
 }
+
+/* Tablette couchée (et petit ordinateur) : les pages « livre » (formulaire + vidéo) gardent une marge de chaque côté au lieu de toucher les bords de l'écran. Les écrans plus larges, les tablettes debout et les téléphones ne changent pas. */
+@media (min-width: 1001px) and (max-width: 1340px) and (min-aspect-ratio: 1/1) and (min-height: 521px) {
+  .page-header.my-page { padding-left: 20px; padding-right: 20px; box-sizing: border-box; }
+}
+
+/* Tablette couchée à petit écran (de 701 à 1000 de large) : comme sur tablette debout, le titre en haut, puis le cadre de la vidéo, puis le formulaire. Les autres écrans ne changent pas. */
+@media (min-width: 701px) and (max-width: 1000px) and (min-aspect-ratio: 1/1) and (min-height: 521px) {
+  .page-header.my-page { position: relative; flex-direction: column; align-items: center; gap: 16px; padding: 58px 20px 24px; box-sizing: border-box; }
+  .page-header.my-page .my-topbar { position: static; min-height: 0; margin-bottom: 6px; justify-content: flex-start; }
+  .page-header.my-page .my-topbar .btn { position: static; transform: none; }
+  .page-header.my-page .my-panel { max-width: 640px; width: 100%; padding: 14px 14px 26px; border-radius: 22px; }
+  .page-header.my-page .my-panel h1 { font-size: 1.55rem; padding: 11px 28px; top: 4px; transform: translateX(-50%); border: 2px solid #fff; }
+  .page-header.my-page .my-panel h1::before { display: none; }
+  .page-header.my-page .my-video { order: -1; width: 100%; max-width: 480px; height: auto; position: static; padding: 6px; box-sizing: border-box; border-radius: 22px; display: block; }
+  .page-header.my-page .my-video video { width: 100%; height: auto; display: block; border-radius: 16px; }
+  .page-header.my-page .my-video:empty { aspect-ratio: 1 / 1; }
+}
